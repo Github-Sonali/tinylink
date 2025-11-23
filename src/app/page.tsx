@@ -1,65 +1,203 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import Navbar from "../components/Navbar";
+
+interface Link {
+  id: number;
+  code: string;
+  targetUrl: string;
+  clicks: number;
+  lastClicked: string | null;
+  createdAt: string;
+}
+
+export default function Dashboard() {
+  const [links, setLinks] = useState<Link[]>([]);
+  const [targetUrl, setTargetUrl] = useState("");
+  const [customCode, setCustomCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchLinks = async () => {
+      const res = await fetch("/api/links");
+      const data = await res.json();
+      setLinks(data);
+    };
+    fetchLinks();
+  }, []);
+
+  const handleDelete = async (code: string) => {
+    if (!confirm("Are you sure you want to delete this link?")) return;
+
+    await fetch(`/api/links/${code}`, {
+      method: "DELETE",
+    });
+
+    const res = await fetch("/api/links");
+    const data = await res.json();
+    setLinks(data);
+  };
+
+  const handleCopy = async (code: string) => {
+    const shortUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/${code}`;
+
+    await navigator.clipboard.writeText(shortUrl);
+    setCopiedCode(code);
+
+    setTimeout(() => setCopiedCode(null), 2000);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage("");
+
+    const body = {
+      targetUrl,
+      customCode: customCode.trim() === "" ? null : customCode,
+    };
+
+    const res = await fetch("/api/links", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMessage(data.error || "Something went wrong");
+      setLoading(false);
+      return;
+    }
+
+    setMessage("Link created successfully!");
+    setTargetUrl("");
+    setCustomCode("");
+
+    const refresh = async () => {
+      const res2 = await fetch("/api/links");
+      const data2 = await res2.json();
+      setLinks(data2);
+    };
+
+    await refresh();
+    setLoading(false);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <>
+      <Navbar />
+
+      <div className="dashboard-container">
+        <h1 className="dashboard-title">TinyLink Dashboard</h1>
+
+        {/* CREATE LINK CARD */}
+        <div className="card">
+          <h2
+            style={{
+              marginBottom: "15px",
+              fontSize: "20px",
+              fontWeight: 600,
+            }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+            Create New Link
+          </h2>
+
+          <form onSubmit={handleSubmit}>
+            <label>Enter long URL</label>
+            <input
+              value={targetUrl}
+              onChange={(e) => setTargetUrl(e.target.value)}
+              placeholder="https://example.com"
+              required
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+            <label>Custom code (optional)</label>
+            <input
+              value={customCode}
+              onChange={(e) => setCustomCode(e.target.value)}
+              placeholder="my-short-code"
+            />
+
+            <button className="btn-primary" type="submit" disabled={loading}>
+              {loading ? "Creating..." : "Create Link"}
+            </button>
+          </form>
+
+          {message && (
+            <p style={{ marginTop: "10px", color: "#16a34a", fontWeight: 500 }}>
+              {message}
+            </p>
+          )}
         </div>
-      </main>
-    </div>
+
+        {/* LINKS TABLE */}
+        <div className="card">
+          <h2
+            style={{
+              marginBottom: "10px",
+              fontSize: "20px",
+              fontWeight: 600,
+            }}
+          >
+            All Links
+          </h2>
+
+          <div className="table-box">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>URL</th>
+                  <th>Clicks</th>
+                  <th>Last Clicked</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {links.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>No links yet.</td>
+                  </tr>
+                )}
+
+                {links.map((link) => (
+                  <tr key={link.code}>
+                    <td>{link.code}</td>
+                    <td className="wrap-break-word">{link.targetUrl}</td>
+                    <td>{link.clicks}</td>
+                    <td>
+                      {link.lastClicked
+                        ? new Date(link.lastClicked).toLocaleString()
+                        : "—"}
+                    </td>
+                    <td>
+                      <span
+                        className="action-copy"
+                        onClick={() => handleCopy(link.code)}
+                      >
+                        {copiedCode === link.code ? "Copied!" : "Copy"}
+                      </span>
+
+                      <span
+                        className="action-delete"
+                        onClick={() => handleDelete(link.code)}
+                      >
+                        Delete
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
